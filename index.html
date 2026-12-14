@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    TITAN • Phòng tuyến cuối
+  </title>
+  <link rel="stylesheet" href="style.css" />
+  <canvas id="world"></canvas
+  ><button hidden id="filmExit" style="position: fixed; top: 16px; right: 20px; z-index: 4">
+    Thoát · Esc
+  </button>
+  <div id="concert" hidden>
+    <small id="phase"></small>
+    <div><button id="exit">Thoát · Esc</button></div>
+    <nav>
+      <button data-pick="0">Cả hai</button><button data-pick="1">Vortex</button
+      ><button data-pick="2">Colossus</button><button data-pick="3">Đối đầu</button><button id="spin">Tự xoay</button
+      ><button id="replay">Đặt lại</button><span>Kéo để xoay · Cuộn để phóng to</span>
+    </nav>
+  </div>
+  <section id="home" class="layer">
+    <div>
+      <div class="tag">Đại chiến robot &nbsp; / &nbsp; 2189</div>
+      <h1>TITAN</h1>
+      <h2>PHÒNG TUYẾN CUỐI</h2>
+      <p>Thành phố cuối cùng đang bị bao vây.<br />Đồng bộ với Titan và chặn quân đoàn Nexus.</p>
+      <div class="row">
+        <button class="prime" id="film">▶ Xem trận đấu</button><button id="demo">Xem robot 3D</button
+        ><button id="start">Vào trận &nbsp; ❯</button><button id="help">Điều khiển</button
+        ><button id="resume" hidden>Chơi tiếp</button>
+      </div>
+      <div class="row" style="margin-top: 16px">
+        <button id="cam">◎ &nbsp; Bật camera tay</button><button id="test">Thử cử chỉ</button>
+      </div>
+    </div>
+    <footer>
+      <small>01 — 04 &nbsp; / &nbsp; Chiến dịch</small><small>VX–09 &nbsp; // &nbsp; TITAN</small>
+    </footer>
+    <div id="tools">
+      <select id="quality" aria-label="Đồ họa">
+        <option value="1">Đồ họa · Vừa</option>
+        <option value=".68">Đồ họa · Nhẹ</option>
+        <option value="1.5">Đồ họa · Cao</option></select
+      ><button id="sound">Âm thanh · Bật</button><button id="full">Toàn màn hình</button>
+    </div>
+  </section>
+  <section class="layer" id="hud" hidden>
+    <div id="bars">
+      <div>
+        <b>VX–09 &nbsp; / &nbsp; TITAN</b><i><u id="hp"></u></i><small id="stats"></small>
+      </div>
+      <center id="chapter"></center>
+      <div style="text-align: right">
+        <b id="foe"></b><i><u id="enemyHP"></u></i><small id="enemyState"></small>
+      </div>
+    </div>
+    <div id="warn"></div>
+    <div id="battleTools"><button id="pause">Ⅱ &nbsp; Esc</button></div>
+    <div id="dock"></div>
+  </section>
+  <div id="msg"></div>
+  <aside id="handbox" hidden>
+    <canvas id="preview" width="240" height="180"></canvas>
+    <div id="cameraInfo"></div>
+  </aside>
+  <div id="status"></div>
+  <section id="panel" class="layer" hidden>
+    <article id="card"></article>
+  </section>
+  <video id="feed" hidden muted playsinline></video>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/hand-assets.js"></script>
+  <script src="setup.js"></script>
+  <script src="models.js"></script>
+  <script src="combat.js"></script>
+  <script src="hands.js"></script>
+  <script src="motion.js"></script>
+  <script src="render.js"></script>
+</html>
