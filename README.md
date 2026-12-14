@@ -2,7 +2,7 @@
 
 Game đối kháng robot 3D chạy bằng WebGL. Mở thư mục này trong VS Code, sau đó mở index.html bằng Chrome hoặc Edge. Không cần npm install. Có thể dùng Live Server trên localhost để thử webcam.
 
-Chọn **Xem trận đấu** để xem màn biểu diễn hoặc **Vào trận → Xuất kích** để chơi. Thử cử chỉ dùng 21 điểm mốc bàn tay để phân loại 12 lệnh. Nếu máy không có webcam, dùng bàn phím.
+Chọn **Xem trận đấu** để xem màn biểu diễn hoặc **Chiến dịch → Xuất kích** để chơi. Thử cử chỉ dùng 21 điểm mốc bàn tay để phân loại 12 lệnh. Nếu máy không có webcam, dùng bàn phím.
 
 | Phím | Hành động |
 | --- | --- |
@@ -11,6 +11,15 @@ Chọn **Xem trận đấu** để xem màn biểu diễn hoặc **Vào trận �
 | W / Q / R | Lên gối, quét chân, móc ngược |
 | S / H / E | Nạp lõi, sửa giáp, gọi drone |
 | Esc | Tạm dừng hoặc thoát trình diễn |
+
+## Đấu trường MMA
+
+Chọn **Đấu trường MMA** và đối thủ. Thắng hai hiệp để thắng trận. Mỗi hiệp kéo dài tối đa 60 giây. Hết giờ, robot còn nhiều giáp hơn thắng. Hòa thì đánh thêm hiệp. Chế độ này không ghi đè tiến trình chiến dịch.
+
+- **Blitz** áp sát bằng đòn kép. **Bastion** thủ nhiều. **Viper** lùi khi bạn lặp đòn.
+- D tiến, A lùi. Đòn hụt tạo cơ hội cho đối thủ. Chiến dịch vẫn tự áp sát.
+- Bấm F khi thanh báo đòn chuyển xanh để đỡ chuẩn, rồi phản công với sát thương ×1,5. Đỡ sớm tốn thanh thủ. Khi thanh cạn, bạn bị choáng.
+- Đánh J → K → L để đánh ngã. Dùng W hoặc Q khi đối thủ đang thủ. Đổi đòn nếu đối thủ bắt bài.
 
 ## Sửa game
 

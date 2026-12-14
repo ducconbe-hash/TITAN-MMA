@@ -390,3 +390,26 @@ h1 {
     font-size: 11px;
   }
 }
+
+.rivals,.summary8{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.rivals button{text-align:left;display:flex;flex-direction:column;gap:12px;padding:18px 14px; background:linear-gradient(135deg,#163a46,#091822);border-top:3px solid #56eadb}
+.rivals button:nth-child(2){border-top-color:#ffab62}.rivals button:last-child{border-top-color:#a99cff}
+.rivals button:hover,.rivals button:focus-visible{background:#245362;transform:translateY(-3px)}
+.rivals strong,.summary8 strong,.score8{font:bold italic 26px Impact,'Arial Black',sans-serif;letter-spacing:1px;display:block}
+.rivals span,.summary8 div{font-size:13px;line-height:1.55;color:#d1e1e9;font-weight:500}
+.summary8{grid-template-columns:repeat(4,1fr)}.summary8 div{padding:12px;background:#102333}.summary8 strong{color:#75efe3}
+#hud.danger8{box-shadow:inset 0 0 90px #e2381844}
+#warn{font-size:clamp(13px,1.55vw,21px);margin-top:1.7vh;color:#ffb170}
+#tell8{margin:6px auto;width:min(34vw,290px);height:6px;background:#0c1825;transform:skew(-20deg)}
+#tell8:before{display:block;height:100%;content:"";background:#ff9454;width:var(--w)}
+#tell8.perfect8:before{background:#61ffeb;box-shadow:0 0 12px #35eeeb}
+#warn.ready8{color:#64ffe3}
+#read8{display:flex;align-items:center;gap:10px;position:absolute;left:4%;bottom:calc(2vh + 87px);padding:5px 10px;background:#06121cc9;color:#ace7ee;font:bold 11px Consolas,monospace}
+#read8>div{background:#294054;width:92px;height:5px}#poise8{height:100%;background:#47e3cb}
+#action8{position:absolute;right:4%;bottom:calc(2vh + 87px);font:bold italic 18px Arial;color:#ffcc80;text-shadow:1px 2px 4px black}
+#chapter b{font:bold 24px Consolas,monospace;color:white}
+#msg{top:23%;font-size:clamp(14px,1.68vw,25px);color:white}
+#dock button{border-color:#7697a95e;background:#071623ef}
+#home>div:first-child{max-width:min(610px,51vw)}
+@media(max-height:620px){#action8,#read8{bottom:calc(2vh + 68px)}#msg{top:29%}}
+@media(max-width:750px){.rivals{grid-template-columns:1fr}.rivals button{gap:3px;padding:8px 12px}.rivals strong{font-size:20px}#dock button{padding:5px 3px;font-size:10px}#dock kbd{margin-right:3px}#action8{font-size:12px}#home>div:first-child{max-width:69vw}#read8{bottom:14vh}#chapter b{font-size:16px}}

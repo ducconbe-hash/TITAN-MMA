@@ -330,12 +330,12 @@ function fightPose(r, dt) {
   let old = r.phase;
   r.walk += (r.move - r.walk) * (1 - Math.exp(-15 * dt));
   let walk = r.walk;
-  r.phase += dt * walk * (bad ? 6.7 : 8.25);
+  r.phase += dt * (walk * (bad ? 6.7 : 8.25) + (bad && brain.retreat > 0 ? 8 : 0));
   if (Math.floor(old / pi) !== Math.floor(r.phase / pi)) mechSound("step", 0.59);
   r.hit = max(0, r.hit - dt * 2.95);
   r.block = max(0, r.block - dt * 3.8);
   let recoil = ease01(r.hit),
-    brace = bad ? r.block : clamp(guard * 5),
+    brace = bad ? max(r.block, clamp(brain.cover * 6)) : clamp(guard * 5),
     slip = !bad && [4, 5].includes(id) ? sin(pi * clamp(t / 2)) : 0;
   let hook = id === 2,
     knee = id === 9,
@@ -348,7 +348,8 @@ function fightPose(r, dt) {
   let shift = 0.135 * walk * sin(r.phase) + dir * 0.39 * slip + (knee || sweep ? dir * 0.37 * attackNow : 0);
   let squat =
     (bad ? 2.83 : 2.41) -
-    0.18 * recoil -
+    (r.hitZone === "CHÂN" ? 0.37 : 0.18) * recoil -
+    (bad ? brain.crack : brain.stun) * 0.35 -
     0.14 * brace -
     0.31 * slip -
     0.11 * walk * abs(sin(r.phase)) -
@@ -357,7 +358,11 @@ function fightPose(r, dt) {
   base.position.set(shift, squat, weight - 0.29 * recoil - 0.19 * load);
   base.rotation.set(0, 0, 0);
   body.rotation.set(
-    0.12 + 0.115 * attackNow - 0.39 * recoil + 0.15 * slip - 0.25 * (uppercut || knee ? drive : 0),
+    0.12 +
+      0.115 * attackNow -
+      (r.hitZone === "CHÂN" ? 0.08 : r.hitZone === "ĐẦU" ? 0.52 : 0.32) * recoil +
+      0.15 * slip -
+      0.25 * (uppercut || knee ? drive : 0),
     turn * ((hook ? 0.49 : sweep ? 0.61 : rear ? 0.69 : 0.32) * attackNow - 0.245 * load) +
       dir * 0.32 * recoil -
       dir * 0.21 * slip,
@@ -369,8 +374,18 @@ function fightPose(r, dt) {
       phase = r.phase + i * pi,
       kick = front && (knee || sweep) ? attackNow : 0;
     let fore =
-      (front ? 0.49 : -0.52) + 0.59 * cos(phase) * walk - base.position.z + kick * (knee ? 0.84 : 1.89);
-    let height = squat - 0.334 - 0.36 * max(0, sin(phase)) * walk - kick * (knee ? 1.45 : 1.12);
+      (front ? 0.49 : -0.52) +
+      0.59 * cos(phase) * walk -
+      base.position.z +
+      kick * (knee ? (bad && !wave ? 1.21 : 0.84) : 1.89);
+    let height =
+      squat -
+      ((bad && brain.retreat > 0) || (!bad && dodge > 0)
+        ? 0.24 * max(0, sin(phase + (bad ? 0 : t * pi)))
+        : 0) -
+      0.334 -
+      0.36 * max(0, sin(phase)) * walk -
+      kick * (knee ? 1.45 : 1.12);
     let side = 0.34 - s * shift - 0.47 * kick,
       vert = Math.hypot(height, side),
       dist = clamp(Math.hypot(vert, fore), 0.24, 2.749);
@@ -632,6 +647,7 @@ const bayFog = new T.FogExp2(0x282023, 0.038);
 let lastMenu = null;
 function lights(b, menu) {
   let inGame = !menu;
+  pit.visible = !!duel && inGame;
   menu = menu || lvl === 0;
   if (lastMenu !== menu) {
     hangar.visible = menu;
@@ -1089,29 +1105,175 @@ function resetHits() {
   hero.hit = enemy.hit = hero.move = enemy.move = 0;
 }
 let endRound = null;
+// Test in the side view's fighting plane. Depth is for the staggered stance.
+function testContact(r, i) {
+  const dir = r.bad ? -1 : 1,
+    other = r.bad ? hero : enemy;
+  let l = r.limbs.find((x) => x.s === ([3, 11].includes(i) ? dir : -dir));
+  let knee = i === 9,
+    leg = knee || i === 10;
+  let p = (leg ? (knee ? l.k : l.f) : l.arm.wrist).localToWorld(leg ? new V(0, 0, 0.43) : new V(0, -0.48, 0));
+  let zones = [];
+  function zone(part, y, z, label, radius) {
+    zones.push({ q: part.localToWorld(new V(0, y, z)), label, rad: radius * other.root.scale.x });
+  }
+  zone(other.body, other.bad ? 2.2 : 1.84, 0.48, "ĐẦU", 0.8);
+  zone(other.body, other.bad ? 1.11 : 0.93, 0.41, "THÂN", 1.15);
+  zone(other.base, 0.1, 0.14, "HÔNG", 0.96);
+  for (let limb of other.limbs) {
+    zone(limb.k, 0, 0.12, "CHÂN", 0.64);
+    zone(limb.f, 0.36, 0, "CHÂN", 0.59);
+    if (!leg) zone(limb.arm.elbow, -0.16, 0.13, "GIÁP TAY", 0.65);
+  }
+  let best = Infinity,
+    point = p,
+    label = "";
+  for (let { q, rad, label: name } of zones) {
+    let distance = Math.hypot(q.x - p.x, q.y - p.y);
+    let score = distance - rad;
+    if (score < best) {
+      best = score;
+      label = name;
+      point = q.clone().lerp(p, clamp(rad / max(0.01, distance)));
+    }
+  }
+  let reach = [4.18, 0, 3.97, 4.26, 0, 0, 0, 0, 0, 3.95, 4.16, 4.24][i];
+  return {
+    point,
+    label,
+    best,
+    touches: best <= (leg ? 0.85 : 0.74) && dir * (other.root.position.x - r.root.position.x) <= reach,
+  };
+}
 function impactFrom(r, i, kind, power) {
-  const dir = r.bad ? -1 : 1;
-  let leg = i === 9 || i === 10;
-  let limb = r.limbs.find((l) => l.s === (i === 3 || i === 11 ? dir : -dir));
-  let contactPart = leg ? (i === 9 ? limb.k : limb.f) : limb.arm.wrist;
-  let p = contactPart.localToWorld(leg ? new V(0, 0, 0.4) : new V(0, -0.46, 0));
-  contact(p.x, p.y, p.z, -dir, kind, power);
+  let { point: p } = testContact(r, i);
+  contact(p.x, p.y, p.z, r.bad ? 1 : -1, kind, power);
+}
+function reactToAttack(i) {
+  if (showcase || brain.opening > 0 || brain.crack > 0 || winding || brain.wait > 0 || enemy.hit > 0.45)
+    return;
+  let style = opponentStyle();
+  if (brain.repeats >= 2 || Math.random() < style.def * 0.68) {
+    if ((style === opponentStyles[2] || brain.repeats >= 2) && enemy.root.position.x < 4.42) {
+      brain.retreat = 0.39;
+      counter = 0.14;
+    } else {
+      brain.cover = 0.63;
+      counter = 0.2;
+    }
+    brain.wait = 1.14;
+  }
 }
 function hitDamage(dmg, i) {
-  if (enemy.fallAge >= 0 || enemy.root.position.x - hero.root.position.x > 4.47) return;
+  if (enemy.fallAge >= 0) return;
   hero.age = timings[i];
   fightPose(hero, 0);
-  let countered = winding > 0 && winding < 0.45;
-  if (i === 9 || i === 10 || i === 11 || (countered && !showcase)) {
+  let check = testContact(hero, i);
+  enemy.hitZone = check.label;
+  if (!check.touches && !showcase) {
+    combo = 0;
+    brain.feel = 0.48;
+    counter = min(counter, 0.14);
+    flash("HỤT  /  D ÁP SÁT", 0.42);
+    return;
+  }
+  let crush = brain.cover > 0 && [9, 10, 11].includes(i);
+  if (brain.cover > 0 && !crush) {
+    impactFrom(hero, i, "guard", 0.62);
+    combo = 0;
+    flash("BỊ ĐỠ   /   W HOẶC Q", 0.49);
+    enemy.block = 1;
+    return;
+  }
+  let punish = brain.opening > 0;
+  let countered = winding > 0 && winding < 0.4;
+  if (i === 9 || i === 10 || i === 11 || crush || punish || (countered && !showcase)) {
     winding = 0;
-    counter = 1.2;
+    counter = crush ? 1.41 : 1.07;
     enemy.age = 3;
+    brain.follow = false;
   }
-  if (countered && !showcase) {
-    dmg *= 1.3;
-    flash("PHẢN ĐÒN ×1.3", 0.55);
+  if (!showcase) {
+    if (crush) {
+      brain.cover = 0;
+      brain.crack = 0.8;
+      dmg *= 1.3;
+    }
+    if (punish) {
+      dmg *= 1.5;
+      brain.opening = 0;
+      brain.slow = 0.16;
+    } else if (countered) dmg *= 1.25;
+    flash(
+      (crush ? "PHÁ THỦ" : punish ? "PHẢN CÔNG ×1.5" : countered ? "CHẶN ĐÒN ×1.25" : check.label) +
+        "   −" +
+        Math.round(dmg * (1 + 0.2 * up[1])),
+      0.44,
+    );
   }
+  combo = clock - lastHit < 1.3 ? combo + 1 : 1;
+  lastHit = clock;
+  roundStats.hits++;
+  roundStats.best = max(combo, roundStats.best);
+  if (i === 0 || i === 3) energy = min(100, energy + 13);
   hurt(dmg, i);
+}
+function enemyBlow(kind) {
+  if (hero.fallAge >= 0 || enemy.fallAge >= 0) return;
+  enemy.act = kind;
+  enemy.age = timings[kind];
+  fightPose(enemy, 0);
+  if (dodge > 0 || (!showcase && !testContact(enemy, kind).touches)) {
+    brain.opening = 0.72;
+    brain.chain = false;
+    flash("NÉ THÀNH CÔNG", 0.38);
+    return;
+  }
+  let heavy = [3, 9, 10].includes(kind);
+  if (guard > 0) {
+    let perfect = brain.parry > 0;
+    energy = min(100, energy + (perfect ? 30 : 12));
+    impactFrom(enemy, kind, "guard", perfect ? 1.04 : 0.59);
+    hero.block = 1;
+    if (perfect) {
+      roundStats.perfect++;
+      brain.opening = 0.94;
+      brain.slow = 0.21;
+      brain.chain = false;
+      lock = 0;
+      cd[1] = 0.45;
+      brain.defend = 0;
+      brain.poise = min(100, brain.poise + 22);
+      mechSound("charge", 0.57);
+      flash("ĐỠ CHUẨN", 0.42);
+      return;
+    }
+    brain.poise = max(0, brain.poise - (heavy ? 43 : 26));
+    brain.defend++;
+    if (brain.poise > 0) {
+      flash("ĐÃ ĐỠ", 0.26);
+      return;
+    }
+    guard = 0;
+    lock = 0.84;
+    hero.hit = 1;
+    brain.stun = 0.83;
+    flash("VỠ THỦ", 0.75);
+  }
+  let damage = ((wave ? 16 : 10) + 3 * lvl + (heavy ? 7 : 0)) * (brain.feel > 0 ? 1.4 : 1);
+  life -= Math.round(damage);
+  roundStats.taken++;
+  combo = 0;
+  hero.hitZone = testContact(enemy, kind).label;
+  hero.hit = 1;
+  pendingHit = null;
+  queuedMove = null;
+  hero.age = 4;
+  impactFrom(enemy, kind, "clash", kind === 0 ? 0.71 : 1.04);
+  if (life <= 0 || kind === 10) {
+    dropMech(hero, life <= 0);
+    if (life <= 0) endRound = { won: false, t: 1.62 };
+  }
 }
 function stepHit(dt) {
   if (pendingHit && (pendingHit.time -= dt) <= 0) {
@@ -1127,46 +1289,214 @@ function hurt(dmg, i = -1) {
   if (i >= 0)
     impactFrom(hero, i, foehp <= 0 || i === 11 ? "crash" : "clash", i === 11 ? 1.23 : i === 0 ? 0.62 : 0.92);
   if (foehp <= 0 || i === 10 || i === 11 || (!showcase && combo >= 3 && i === 3)) {
+    roundStats.down++;
     dropMech(enemy, foehp <= 0);
     if (foehp <= 0) endRound = { won: true, t: 1.65 };
     else flash("ĐÁNH NGÃ", 0.65);
   }
 }
-function enemyBlow(kind) {
-  let gap = enemy.root.position.x - hero.root.position.x;
-  if (hero.fallAge >= 0 || enemy.fallAge >= 0 || gap > 4.42 || dodge > 0) {
-    flash("NÉ THÀNH CÔNG", 0.45);
-    return;
-  }
-  enemy.act = kind;
-  enemy.age = timings[kind];
-  fightPose(enemy, 0);
-  if (guard > 0) {
-    energy = min(100, energy + 22);
-    impactFrom(enemy, kind, "guard", 0.66);
-    hero.block = 1;
-    flash("ĐỠ ĐÒN   +22 SYNC", 0.5);
-    return;
-  }
-  life -= (wave ? 16 : 10) + 3 * lvl + (kind === 10 || kind === 3 ? 7 : 0);
-  combo = 0;
-  hero.hit = 1;
-  pendingHit = null;
-  hero.age = 4;
-  impactFrom(enemy, kind, "clash", kind === 0 ? 0.75 : 1.06);
-  if (life <= 0 || kind === 10) {
-    dropMech(hero, life <= 0);
-    if (life <= 0) endRound = { won: false, t: 1.62 };
-  }
+// Short sets with separate score and AI memory. Campaign saves are untouched.
+const opponentStyles = [
+  {
+    name: "BLITZ",
+    label: "Áp sát",
+    tip: "Ra đòn kép rất nhanh. Đỡ cú đầu rồi né cú tiếp theo.",
+    weights: [5, 2, 3, 3, 1],
+    pace: 0.78,
+    def: 0.16,
+  },
+  {
+    name: "BASTION",
+    label: "Phòng thủ",
+    tip: "Khép giáp khi bị ép. Đánh gối hoặc quét chân để phá thủ.",
+    weights: [2, 3, 4, 1, 3],
+    pace: 1.14,
+    def: 0.56,
+  },
+  {
+    name: "VIPER",
+    label: "Phản công",
+    tip: "Lùi để nhử đòn và trừng phạt lối đánh lặp. Đổi chiêu, canh lúc áp sát.",
+    weights: [3, 4, 2, 2, 3],
+    pace: 0.96,
+    def: 0.33,
+  },
+];
+let duel = null,
+  brain,
+  roundStats,
+  queuedMove;
+const arenaPaint = [0xf05228, 0xd1a340, 0x7952d9].map((hex) => {
+  let m = rust.clone();
+  m.color.setHex(hex);
+  return m;
+});
+enemy.root.traverse((o) => {
+  if (o.material === rust) o.userData.arenaPlate = true;
+});
+function paintOpponent(type) {
+  enemy.root.traverse((o) => {
+    if (o.userData.arenaPlate) o.material = arenaPaint[type] || rust;
+  });
+}
+function resetTactics() {
+  brain = {
+    poise: 100,
+    stun: 0,
+    last: -1,
+    repeats: 0,
+    cover: 0,
+    retreat: 0,
+    previous: -1,
+    chain: false,
+    follow: false,
+    opening: 0,
+    parry: 0,
+    crack: 0,
+    slow: 0,
+    feel: 0,
+    flash: 0,
+    defend: 0,
+    wait: 0,
+  };
+  queuedMove = null;
+}
+function opponentStyle() {
+  return opponentStyles[duel ? duel.type : (lvl + wave) % 3];
+}
+function chooseArena() {
+  initAudio();
+  state = "brief";
+  modal(
+    "Đấu trường MMA",
+    '<p>Thắng hai hiệp để giành trận. Mỗi hiệp 60 giây. Hết giờ, bên còn nhiều giáp hơn thắng.</p><div class="rivals">' +
+      opponentStyles
+        .map(
+          (s, n) =>
+            '<button data-rival="' +
+            n +
+            '"><small>0' +
+            (n + 1) +
+            " / " +
+            s.label +
+            "</small><strong>" +
+            s.name +
+            "</strong><span>" +
+            s.tip +
+            "</span></button>",
+        )
+        .join("") +
+      "</div><p>F đỡ sát lúc va chạm · A lùi · D áp sát · J → K → L liên hoàn</p>",
+    [["Về căn cứ", intro]],
+  );
+  for (let b of document.querySelectorAll("[data-rival]"))
+    b.onclick = () => {
+      duel = { type: +b.dataset.rival, us: 0, them: 0, round: 1 };
+      startRound();
+    };
+}
+function startRound() {
+  lvl = 0;
+  up = [0, 0, 0];
+  begin();
+  wave = 1;
+  spawn();
+  paintOpponent(duel.type);
+  hero.root.position.x = -3.15;
+  enemy.root.position.x = 3.15;
+  center = 0;
+  life = limit = foehp = total = 185;
+  energy = 55;
+  counter = 0.94;
+  $("foe").textContent = opponentStyle().name;
+  flash("HIỆP " + duel.round + "   /   " + opponentStyle().label.toUpperCase(), 0.9);
+}
+function finishRound(won, decision = false) {
+  stopMusic();
+  state = "result";
+  if (won !== null) duel[won ? "us" : "them"]++;
+  let done = max(duel.us, duel.them) === 2;
+  let title =
+    won === null ? "Hòa hiệp" : done ? (won ? "Thắng trận" : "Thua trận") : won ? "Thắng hiệp" : "Thua hiệp";
+  let stats =
+    '<div class="score8">VX–09 &nbsp; ' +
+    duel.us +
+    " — " +
+    duel.them +
+    " &nbsp; " +
+    opponentStyle().name +
+    "</div><p>" +
+    (decision ? "Hết giờ" : "Knockout") +
+    " · " +
+    clock.toFixed(1) +
+    ' giây</p><div class="summary8">' +
+    [
+      [roundStats.hits + "/" + roundStats.tries, "Đòn trúng"],
+      [roundStats.perfect, "Đỡ chuẩn"],
+      [roundStats.down, "Đánh ngã"],
+      [roundStats.best, "Combo cao nhất"],
+    ]
+      .map(([n, l]) => "<div><strong>" + n + "</strong>" + l + "</div>")
+      .join("") +
+    "</div><p>" +
+    opponentStyle().tip +
+    "</p>";
+  modal(title, stats, [
+    [
+      done ? "Tái đấu" : "Hiệp tiếp theo",
+      () => {
+        if (done) {
+          duel.us = duel.them = 0;
+          duel.round = 1;
+        } else duel.round++;
+        startRound();
+      },
+    ],
+    ["Đổi đối thủ", chooseArena],
+    ["Về căn cứ", intro],
+  ]);
+}
+function chooseStrike() {
+  let types = [0, 2, 3, 9, 10],
+    style = opponentStyle();
+  let weights = style.weights.map(
+    (v, j) =>
+      v *
+      (types[j] === brain.previous ? 0.1 : 1) *
+      (j === 4 && brain.defend >= 2 ? 3 : 1) *
+      (j === 3 && brain.repeats > 1 ? 1.6 : 1),
+  );
+  let roll = Math.random() * weights.reduce((a, b) => a + b);
+  for (let j = 0; j < types.length; j++) if ((roll -= weights[j]) < 0) return types[j];
+  return 3;
 }
 function rival(dt, gap) {
   if (hero.fallAge >= 0 || enemy.fallAge >= 0) return;
-  if (!showcase && gap < 4.14 && !winding && (counter -= dt) <= 0) {
+  let style = opponentStyle();
+  if (
+    !showcase &&
+    brain.cover <= 0 &&
+    brain.retreat <= 0 &&
+    brain.opening <= 0 &&
+    brain.crack <= 0 &&
+    gap < 4.18 &&
+    !winding &&
+    (counter -= dt) <= 0
+  ) {
     attack++;
-    windTime = 0.91 - 0.052 * lvl - (wave ? 0.11 : 0);
+    let chained = brain.follow;
+    brain.follow = false;
+    enemy.next = brain.feel > 0 ? 0 : chained ? (brain.previous === 0 ? 3 : 0) : chooseStrike();
+    brain.previous = enemy.next;
+    brain.chain = !chained && style === opponentStyles[0] && attack % 3 === 1;
+    windTime = max(
+      timings[enemy.next] + 0.13,
+      (chained ? 0.51 : 0.96 - 0.045 * lvl - 0.05 * wave) +
+        (camOn ? 0.22 : 0) +
+        (enemy.next === 10 ? 0.13 : 0),
+    );
     winding = windTime;
-    enemy.next = [0, 3, 2, 10, 9][(attack - 1) % 5];
-    mechSound("alarm", 0.42);
+    mechSound("alarm", 0.37);
   }
   if (winding) {
     let move = enemy.next,
@@ -1178,9 +1508,166 @@ function rival(dt, gap) {
     }
     if (!winding) {
       enemyBlow(move);
-      counter = (wave ? 0.94 : 1.3) - lvl * 0.096;
+      brain.follow = brain.chain && brain.opening <= 0 && hero.fallAge < 0;
+      counter = brain.follow ? 0.11 : (0.8 + Math.random() * 0.41) * style.pace * (wave ? 0.9 : 1.15);
+      if (foehp < total * 0.4) counter *= 0.82;
     }
   }
+}
+function updateTactics(dt) {
+  brain.poise = min(100, brain.poise + (guard > 0 || brain.stun > 0 ? 0 : dt * 5));
+  for (let key of ["stun", "feel", "cover", "opening", "parry", "crack", "retreat", "flash", "wait"])
+    brain[key] = max(0, brain[key] - dt);
+  if (!showcase && brain.retreat > 0 && enemy.fallAge < 0 && hero.fallAge < 0)
+    enemy.root.position.x = min(4.52, enemy.root.position.x + dt * 2.35);
+  if (queuedMove) {
+    queuedMove.ttl -= dt;
+    if (queuedMove.ttl <= 0) queuedMove = null;
+    else if (lock <= 0 && cd[queuedMove.i] <= 0) {
+      let i = queuedMove.i;
+      queuedMove = null;
+      action(i);
+    }
+  }
+  if (duel && clock >= 60 && !endRound) {
+    finishRound(life === foehp ? null : life > foehp, true);
+    return true;
+  }
+  return false;
+}
+function updateFightDisplay() {
+  $("poise8").style.width = brain.poise + "%";
+  $("range8").textContent =
+    enemy.root.position.x - hero.root.position.x > 4.16
+      ? "NGOÀI TẦM  ·  D ÁP SÁT"
+      : brain.stun > 0
+        ? "VỠ THỦ"
+        : "TRONG TẦM";
+  let warn = $("warn"),
+    bar = $("tell8"),
+    caption = $("action8");
+  let p = winding ? 1 - winding / windTime : 0;
+  let ready = winding > 0 && winding <= (camOn ? 0.41 : 0.24);
+  bar.style.setProperty("--w", 100 * p + "%");
+  bar.hidden = !winding;
+  bar.classList.toggle("perfect8", ready);
+  warn.textContent = winding
+    ? ready
+      ? "F  /  ĐỠ NGAY"
+      : moves[enemy.next].toUpperCase() + (brain.chain ? "  ×2" : "")
+    : brain.opening > 0
+      ? "PHẢN CÔNG  ×1.5"
+      : brain.cover > 0
+        ? "ĐANG THỦ   /   W hoặc Q"
+        : brain.retreat > 0
+          ? "ĐỐI THỦ LÙI"
+          : enemy.fallAge >= 0
+            ? "ĐỐI THỦ NGÃ"
+            : hero.fallAge >= 0
+              ? "ĐANG ĐỨNG DẬY"
+              : "";
+  warn.classList.toggle("ready8", !!ready);
+  caption.textContent =
+    clock - lastHit < 1.32 && combo > 1
+      ? combo + " HIT   /   " + (combo === 2 ? "L  KẾT THÚC" : "LIÊN HOÀN")
+      : "";
+  if (duel)
+    $("chapter").innerHTML =
+      "<small>HIỆP " +
+      duel.round +
+      "</small><br>" +
+      duel.us +
+      "　<b>" +
+      Math.ceil(max(0, 60 - clock)) +
+      "</b>　" +
+      duel.them;
+  $("hud").classList.toggle("danger8", life / limit < 0.26);
+}
+$("arena8").onclick = chooseArena;
+
+const pit = group(scene);
+pit.visible = false;
+{
+  const mat = document.createElement("canvas");
+  mat.width = mat.height = 1536;
+  const g = mat.getContext("2d");
+  g.translate(768, 768);
+  g.fillStyle = "#151e28";
+  g.fillRect(-768, -768, 1536, 1536);
+  for (let j = 0; j < 68000; j++) {
+    g.fillStyle = j % 2 ? "#ffffff0c" : "#00000028";
+    g.fillRect(Math.random() * 1536 - 768, Math.random() * 1536 - 768, Math.random() * 4, 1);
+  }
+  for (let [radius, color, width] of [
+    [724, "#8694a1", 7],
+    [690, "#566071", 2],
+    [330, "#627482", 4],
+    [280, "#546673", 2],
+  ]) {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      let t = ((i + 0.5) * pi) / 4;
+      g.lineTo(radius * cos(t), radius * sin(t));
+    }
+    g.closePath();
+    g.lineWidth = width;
+    g.strokeStyle = color;
+    g.stroke();
+  }
+  g.textAlign = "center";
+  g.font = "italic 900 143px Arial";
+  g.fillStyle = "#81909b";
+  g.fillText("TITAN", 0, 32);
+  g.font = "bold 32px Arial";
+  g.fillText("M M A    /    0 9", 0, 100);
+  for (let side of [-1, 1]) {
+    g.fillStyle = side < 0 ? "#47dcc8" : "#f27646";
+    for (let i = 0; i < 9; i++) g.fillRect(493 * side, -195 + 45 * i, side * 45, 21);
+  }
+  const map = new T.CanvasTexture(mat);
+  map.anisotropy = min(8, renderer.capabilities.getMaxAnisotropy());
+  let floor = mesh(
+    pit,
+    new T.PlaneGeometry(15.2, 15.2),
+    new T.MeshStandardMaterial({ map, metalness: 0.22, roughness: 0.67 }),
+    0,
+    0.009,
+    0,
+  );
+  floor.rotation.x = -pi / 2;
+  floor.receiveShadow = true;
+  const rig = group(pit);
+  for (let j = 0; j < 8; j++) {
+    let t = ((j + 0.5) * pi) / 4,
+      x = 7.22 * cos(t),
+      z = 7.22 * sin(t),
+      col = x < 0 ? "#42fbea" : "#ff6230";
+    if (z > 3) continue;
+    cover(rig, joint, x, 1.49, z, 0.43, 3, 0.43);
+    box(rig, col, x, 1.7, z + 0.222, 0.126, 2.45, 0.024);
+    glow(rig, col, x, 2.7, z + 0.3, 1.02);
+    let t1 = t + pi / 4,
+      nx = 7.22 * cos(t1),
+      nz = 7.22 * sin(t1);
+    if (nz > 3) continue;
+    for (let i = 0; i < 4; i++)
+      brace(rig, i === 3 ? rimsteel : iron, [x, 0.46 + i * 0.68, z], [nx, 0.46 + i * 0.68, nz], 0.06);
+    for (let i = 0; i < 18; i++) {
+      let u = i / 18,
+        v = (i + 1) / 18;
+      for (let y = 0; y < 7; y++)
+        brace(
+          rig,
+          iron,
+          [x + (nx - x) * u, 0.3 + y * 0.32, z + (nz - z) * u],
+          [x + (nx - x) * v, 0.3 + (y + (i % 2 ? 1 : -1)) * 0.32, z + (nz - z) * v],
+          0.012,
+        );
+    }
+  }
+  weld(rig);
+  obj(pit, new T.PointLight(0x26dfff, 65, 8), -3.9, 3.4, -2.2);
+  obj(pit, new T.PointLight(0xff5219, 73, 8), 3.9, 3.4, -2.2);
 }
 // A repeatable demonstration, using the playable combat and damage functions.
 function fightFilm() {
@@ -1253,9 +1740,9 @@ function lens() {
     right = drop(enemy),
     floor = left + right;
   center += ((x + y) * 0.5 + 1.32 * (right - left) - center) * 0.16;
-  let angle = showcase ? 0.19 * sin(filmT * 0.83) : 0.076;
+  let angle = showcase ? 0.19 * sin(filmT * 0.83) : duel ? 0.115 * sin(clock * 0.41) : 0.076;
   let dist = max(
-    (showcase ? 12.54 : 13.7) + floor * 0.75,
+    (showcase ? 12.54 : duel ? 13.12 - 0.67 * clamp(brain.opening * 2) : 13.7) + floor * 0.75,
     ((y - x + 6.22 + 2.25 * floor) * 1.7) / camera.aspect,
   );
   let j = shock * shock;

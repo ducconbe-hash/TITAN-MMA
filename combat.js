@@ -27,7 +27,7 @@ const moves = [
     "Bốn ngón, gập ngón cái",
     "Nắm rồi xòe trong 0,8 giây khi đủ 100 SYNC",
   ],
-  cool = [0.36, 1.6, 0.85, 0.72, 0.58, 0.58, 2, 10, 11, 2, 6, 3],
+  cool = [0.34, 0.94, 0.85, 0.72, 0.58, 0.58, 2, 10, 11, 2, 6, 3],
   cost = [0, 0, 12, 0, 0, 0, 0, 25, 25, 15, 35, 100],
   levels = [
     ["Thức tỉnh", "Bảo vệ phòng thí nghiệm và đánh thức lõi Titan.", "Sentinel"],
@@ -154,6 +154,8 @@ function modal(title, html, buttons) {
   });
 }
 function intro() {
+  duel = null;
+  paintOpponent(-1);
   showdown.visible = false;
   showcase = false;
   filmEnd = false;
@@ -184,7 +186,7 @@ function intro() {
 function guide(back) {
   modal(
     "Điều khiển Titan",
-    "Robot tự áp sát. Bấm phím hoặc nhấn trực tiếp vào ô hành động. Số màu vàng là SYNC tiêu hao. Đỡ khi thấy báo đỏ. Nối ba đòn cách nhau dưới 1,3 giây và kết thúc bằng L để đánh ngã. Q quét chân. Đánh trúng lúc đối thủ chuẩn bị ra đòn để phản công. Nhiệt đạt 100 sẽ khóa đòn đánh đến khi nguội dưới 65.<div id=guide>" +
+    "Chiến dịch tự áp sát. Đấu trường dùng A lùi, D tiến. Bấm phím hoặc nhấn trực tiếp vào ô hành động. Số màu vàng là SYNC tiêu hao. Đỡ bằng F khi thanh đòn chuyển xanh để phản công ×1,5. Thủ sớm hao thanh thủ. Nối ba đòn cách nhau dưới 1,3 giây và kết thúc bằng L để đánh ngã. Q quét chân. Đánh trúng lúc đối thủ chuẩn bị ra đòn để phản công. Nhiệt đạt 100 sẽ khóa đòn đánh đến khi nguội dưới 65.<div id=guide>" +
       moves
         .map(
           (m, i) =>
@@ -209,7 +211,15 @@ function pauseGame() {
 function pausedMenu() {
   modal(
     "Tạm dừng",
-    "<p>Chương " + (lvl + 1) + " · " + levels[lvl][0] + " &nbsp; / &nbsp; " + clock.toFixed(1) + " giây</p>",
+    duel
+      ? "<p>" + opponentStyle().name + " · Hiệp " + duel.round + " · " + duel.us + " — " + duel.them + "</p>"
+      : "<p>Chương " +
+          (lvl + 1) +
+          " · " +
+          levels[lvl][0] +
+          " &nbsp; / &nbsp; " +
+          clock.toFixed(1) +
+          " giây</p>",
     [
       ["Tiếp tục", unpause],
       ["Điều khiển", () => guide(pausedMenu)],
@@ -248,6 +258,7 @@ function briefing() {
   );
 }
 function begin() {
+  roundStats = { hits: 0, tries: 0, down: 0, best: 0, perfect: 0, taken: 0 };
   resetHits();
   pausedBeat = 0;
   clock = 0;
@@ -270,6 +281,9 @@ function begin() {
 }
 let over = false;
 function spawn() {
+  resetTactics();
+  combo = 0;
+  lastHit = -3;
   resetFighter(enemy);
   enemy.root.visible = true;
   enemy.root.position.x = 4.5;
@@ -286,6 +300,7 @@ function spawn() {
   flash(wave ? "CẢNH BÁO   /   " + levels[lvl][2] : "CHƯƠNG 0" + (lvl + 1) + "   /   " + levels[lvl][0], 1.5);
 }
 function finish(won) {
+  if (duel) return finishRound(won);
   if (showcase) {
     filmEnd = true;
     enemy.move = hero.move = 0;
@@ -336,13 +351,18 @@ function action(i) {
     return;
   }
   if (endRound || hero.fallAge >= 0 || enemy.fallAge >= 0) return;
-  if (state !== "fight" || lock > 0 || cd[i] > 0) return;
+  if (state !== "fight") return;
+  if (lock > 0 || cd[i] > 0) {
+    if (!showcase && max(lock, cd[i]) < 0.22) queuedMove = { i, ttl: 0.24 };
+    return;
+  }
   let x = hero.root.position.x,
     y = enemy.root.position.x;
   if (cost[i] > energy) return flash("Cần " + cost[i] + " SYNC", 0.6);
   if (over && [0, 2, 3, 9, 10].includes(i)) return flash("Lõi đang hạ nhiệt", 0.5);
-  if (closeMoves.includes(i) && y - x > 4.16) return flash("Đang áp sát", 0.45);
+  if (closeMoves.includes(i) && y - x > 4.16 && !duel) return flash("Đang áp sát", 0.45);
   if (i !== 1) guard = 0;
+  queuedMove = null;
   strike(hero, i);
   mechSound(i === 6 || i === 11 ? "charge" : i === 4 || i === 5 ? "slide" : "servo", 0.68);
   lock = i === 3 ? 0.42 : 0.21;
@@ -350,7 +370,8 @@ function action(i) {
   energy -= cost[i];
 
   if (i === 1) {
-    guard = 0.86;
+    guard = 0.65;
+    brain.parry = camOn ? 0.3 : 0.17;
     return;
   }
   if (i === 4 || i === 5) {
@@ -375,9 +396,10 @@ function action(i) {
     shot = 0.3;
     return;
   }
-  combo = clock - lastHit < 1.3 ? combo + 1 : 1;
-  lastHit = clock;
-  if (i === 0 || i === 3) energy = min(100, energy + 13);
+  roundStats.tries++;
+  brain.repeats = brain.last === i ? brain.repeats + 1 : 0;
+  brain.last = i;
+  reactToAttack(i);
   heat = clamp(heat + (i === 11 ? 0 : i === 0 ? 16 : 23), 0, 100);
   if (heat >= 100) over = true;
   if (i === 11) {
@@ -393,7 +415,9 @@ function action(i) {
   pendingHit = {
     time: delay,
     i,
-    dmg: [14, 0, 24, 23, 0, 0, 0, 0, 0, 18, 53, 125][i] * (1 + 0.055 * min(combo - 1, 6)),
+    dmg:
+      [14, 0, 24, 23, 0, 0, 0, 0, 0, 18, 53, 125][i] *
+      (1 + 0.055 * min(clock - lastHit < 1.3 ? combo : 0, 6)),
   };
 }
 function update(dt) {
@@ -415,8 +439,8 @@ function update(dt) {
     let delta = ease01((0.48 - dodge + dt) / 0.48) - ease01((0.48 - dodge) / 0.48);
     hero.root.position.x = clamp(
       hero.root.position.x + hero.dash * delta,
-      -5.2,
-      enemy.root.position.x - 3.35,
+      -4.5,
+      min(1.1, enemy.root.position.x - 3.35),
     );
   }
 
@@ -425,17 +449,18 @@ function update(dt) {
   dodge -= dt;
   drone -= dt;
   lock -= dt;
+  if (updateTactics(dt)) return;
   heat = max(0, heat - dt * 14 * (1 + 0.3 * up[2]));
   if (heat < 65) over = false;
   let x = hero.root.position.x,
     y = enemy.root.position.x,
     gap = y - x;
   let upright = hero.fallAge < 0 && enemy.fallAge < 0;
-  hero.move = upright && gap > 3.88 && dodge <= 0 && !pendingHit ? 1 : 0;
-  enemy.move = upright && gap > 3.88 && !winding ? 1 : 0;
+  hero.move = !duel && upright && gap > 3.88 && dodge <= 0 && !pendingHit ? 1 : 0;
+  enemy.move = upright && brain.retreat <= 0 && brain.opening <= 0 && gap > 3.76 && !winding ? 1 : 0;
   hero.root.position.x += hero.move * dt * 2.05;
-  enemy.root.position.x -= enemy.move * dt * 1.56;
-  if (upright && gap < 3.55) enemy.root.position.x += dt * 2;
+  enemy.root.position.x -= enemy.move * dt * (duel ? 2.46 : 1.56);
+  if (upright && gap < 3.55) enemy.root.position.x = min(4.55, enemy.root.position.x + dt * 2);
   npc.visible = drone > 0;
   if (npc.visible) {
     npc.position.set(x - 1, 4.8 + 0.24 * sin(time * 4), 0.6);
@@ -448,17 +473,17 @@ function update(dt) {
     }
   }
   rival(dt, gap);
-  $("warn").textContent = winding
-    ? moves[enemy.next].toUpperCase() + "  •  F ĐỠ   " + winding.toFixed(1)
-    : clock - lastHit < 1.3 && combo > 1
-      ? "× " + combo + "   COMBO"
-      : "";
   $("hp").style.width = (100 * max(0, life)) / limit + "%";
   $("enemyHP").style.width = (100 * max(0, foehp)) / total + "%";
   $("chapter").innerHTML = "<small>0" + (lvl + 1) + " / 04</small><br>" + levels[lvl][0];
   $("stats").textContent =
     "SYNC " + Math.floor(energy) + " · " + (over ? "QUÁ NHIỆT " : "NHIỆT ") + Math.ceil(heat);
-  $("enemyState").textContent = (wave ? "BOSS" : "TIỀN VỆ") + " / " + Math.ceil(max(0, foehp)) + " HP";
+  $("enemyState").textContent =
+    (duel ? opponentStyle().label.toUpperCase() : wave ? "BOSS" : "TIỀN VỆ") +
+    " / " +
+    Math.ceil(max(0, foehp)) +
+    " HP";
+  updateFightDisplay();
   Array.from($("dock").children).forEach((b, i) => {
     b.disabled = cd[i] > 0 || energy < cost[i];
     b.classList.toggle("on", hero.act === i && hero.age < 0.35);

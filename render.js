@@ -16,6 +16,10 @@ function frame(now) {
   time += dt;
   notice -= dt;
   if (notice <= 0) $("msg").textContent = "";
+  if (state === "fight" && brain?.slow > 0) {
+    brain.slow -= dt;
+    dt *= 0.38;
+  }
   let sim = dt;
   if (state === "fight") {
     if (showcase) {
