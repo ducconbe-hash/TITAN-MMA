@@ -40,6 +40,18 @@ function frame(now) {
     }
     debris(dt);
   }
+  if(state==="loadout"){
+    previewRig(sim);
+    renderer.render(scene,camera);
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (state === "practice") {
+    practiceFrame(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   let show = state === "show",
     menu = !$("home").hidden || show;
   lights(beatNow(), menu);

@@ -154,6 +154,10 @@ function modal(title, html, buttons) {
   });
 }
 function intro() {
+  clearSteps();equip(0);
+  camera.clearViewOffset();
+  $("panel").classList.remove("selecting");
+  if (state === "practice") leavePractice();
   duel = null;
   paintOpponent(-1);
   showdown.visible = false;
@@ -198,6 +202,7 @@ function guide(back) {
   );
 }
 function pauseGame() {
+  clearSteps();
   if (showcase) {
     intro();
     return;
@@ -258,6 +263,9 @@ function briefing() {
   );
 }
 function begin() {
+  camera.clearViewOffset();hero.root.scale.setScalar(1);
+  $("panel").classList.remove("selecting");
+  clearSteps();
   roundStats = { hits: 0, tries: 0, down: 0, best: 0, perfect: 0, taken: 0 };
   resetHits();
   pausedBeat = 0;
@@ -345,6 +353,7 @@ function strike(who, i) {
   who.age = 0;
 }
 function action(i) {
+  if (state === "practice" && i >= 0) return rehearse(i);
   if (i < 0) return;
   if (lab && state === "lab") {
     trial(i);
@@ -363,6 +372,7 @@ function action(i) {
   if (closeMoves.includes(i) && y - x > 4.16 && !duel) return flash("Đang áp sát", 0.45);
   if (i !== 1) guard = 0;
   queuedMove = null;
+  chainMove(i);
   strike(hero, i);
   mechSound(i === 6 || i === 11 ? "charge" : i === 4 || i === 5 ? "slide" : "servo", 0.68);
   lock = i === 3 ? 0.42 : 0.21;
@@ -376,7 +386,7 @@ function action(i) {
   }
   if (i === 4 || i === 5) {
     dodge = 0.48;
-    hero.dash = i === 4 ? -1.24 : 1.18;
+    hero.dash = (i === 4 ? -1.24 : 1.18)*(duel ? rigs[kit][3] : 1);
     lock = 0.48;
     return;
   }
@@ -416,7 +426,7 @@ function action(i) {
     time: delay,
     i,
     dmg:
-      [14, 0, 24, 23, 0, 0, 0, 0, 0, 18, 53, 125][i] *
+      (duel ? rigs[kit][4] : 1)*(technique ? 1.38 : 1)*[14, 0, 24, 23, 0, 0, 0, 0, 0, 18, 53, 125][i] *
       (1 + 0.055 * min(clock - lastHit < 1.3 ? combo : 0, 6)),
   };
 }
@@ -459,6 +469,7 @@ function update(dt) {
   hero.move = !duel && upright && gap > 3.88 && dodge <= 0 && !pendingHit ? 1 : 0;
   enemy.move = upright && brain.retreat <= 0 && brain.opening <= 0 && gap > 3.76 && !winding ? 1 : 0;
   hero.root.position.x += hero.move * dt * 2.05;
+  manualMove(dt,upright);
   enemy.root.position.x -= enemy.move * dt * (duel ? 2.46 : 1.56);
   if (upright && gap < 3.55) enemy.root.position.x = min(4.55, enemy.root.position.x + dt * 2);
   npc.visible = drone > 0;
@@ -475,7 +486,7 @@ function update(dt) {
   rival(dt, gap);
   $("hp").style.width = (100 * max(0, life)) / limit + "%";
   $("enemyHP").style.width = (100 * max(0, foehp)) / total + "%";
-  $("chapter").innerHTML = "<small>0" + (lvl + 1) + " / 04</small><br>" + levels[lvl][0];
+  if(!duel) $("chapter").innerHTML = "<small>0" + (lvl + 1) + " / 04</small><br>" + levels[lvl][0];
   $("stats").textContent =
     "SYNC " + Math.floor(energy) + " · " + (over ? "QUÁ NHIỆT " : "NHIỆT ") + Math.ceil(heat);
   $("enemyState").textContent =

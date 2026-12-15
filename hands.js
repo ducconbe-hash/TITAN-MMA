@@ -45,13 +45,14 @@ function accept(i, now) {
   if (
     i === 1 &&
     now - fist < 800 &&
-    ((state === "lab" && target === 11) || (state === "fight" && energy >= 100))
+    (state === "practice" || (state === "lab" && target === 11) || (state === "fight" && energy >= 100))
   ) {
     i = 11;
     fist = -5000;
   }
   if (i === 0 && state === "lab" && target === 11) return;
-  if (lab) trial(i, true);
+  if (state === "practice") rehearse(i);
+  else if (lab) trial(i, true);
   else if (state === "fight") action(i);
 }
 function stopCam() {
@@ -145,6 +146,11 @@ function detect(now) {
       }
     }
     i = classify(p);
+    if (state==="fight" && duel) {
+      handStep = i===4||i===5 ? (p[5].y<.32 ? -1 : p[5].y>.68 ? 1 : 0) : 0;
+      lastStep=now;
+      if(handStep)i=-1;
+    }
   } else if (state === "fight" && now - lastSeen > 2200) pauseGame();
   $("cameraInfo").textContent =
     (p ? moves[i] || "Thả lỏng" : "Chưa thấy tay") + " · " + Math.round(detMs) + " ms";

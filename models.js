@@ -266,7 +266,7 @@ function shell(p, c, x, y, z, rows, cut = 0.24) {
 const ceramic = new T.MeshStandardMaterial({ color: 0xe3e9f0, metalness: 0.24, roughness: 0.32 }),
   carbon = new T.MeshStandardMaterial({ color: 0x101929, roughness: 0.46, metalness: 0.53 }),
   bronze = 0xc56d28,
-  chrome = 0x8da1b8;
+  chromeMetal = 0x8da1b8;
 const env = texture((g, n) => {
   g.fillStyle = "#354259";
   g.fillRect(0, 0, n, n);
@@ -290,11 +290,11 @@ function shaft(p, c, x, y, z, r, h, axis = "x") {
 function hub(p, x, y, z, s, r) {
   for (let [a, b, c] of [
     [0, 1, carbon],
-    [0.12, 0.89, chrome],
+    [0.12, 0.89, chromeMetal],
     [0.17, 0.73, metal],
     [0.22, 0.48, bronze],
     [0.27, 0.35, carbon],
-    [0.32, 0.21, chrome],
+    [0.32, 0.21, chromeMetal],
   ])
     shaft(p, c, x + s * r * a, y, z, r * b, 0.11);
   for (let i = 0; i < 6; i++)
@@ -667,6 +667,7 @@ function buildArm(module, s, heavy) {
   knuckles.position.set(0, 0, 0);
   return { upper, elbow, wrist, digits };
 }
+const rescueBlue = coat(0x135570,0.64,0.34), rescueOrange = coat(0xff5721,0.42,0.39);
 function mech(heavy) {
   let root = group(scene),
     base = group(root, 0, 2.5, 0),
@@ -684,7 +685,7 @@ function mech(heavy) {
       [0.89, 1.91, 1.64, -0.21],
       [1.12, 1.2, 1.05, -0.38],
     ]);
-    shell(core, bone, 0, 0, 0.45, [
+    shell(core, rescueBlue, 0, 0, 0.45, [
       [-0.1, 1.09, 1.32],
       [0.08, 1.84, 1.79],
       [0.39, 2.12, 1.91],
@@ -851,6 +852,16 @@ function mech(heavy) {
     for (let n = 0; n < 4; n++) box(chest, iron, j * (0.12 + 0.071 * n), -0.108, 0.19, 0.032, 0.122, 0.03);
   }
   cover(helmet, heavy ? rust : iron, 0, 0.692, 0.085, 0.17, 0.109, 0.581);
+  // VX-09 Hải Đăng: split sensor crown and recessed cheek guards.
+  if (!heavy) {
+    for (const s of [-1, 1]) {
+      cover(helmet, rescueBlue, s*.41,.36,.28,.16,.55,.49).rotation.z = -s*.18;
+      cover(helmet, rescueOrange, s*.44,.65,-.09,.096,.49,.17).rotation.x = -.34;
+      box(helmet, tint, s*.44,.81,.008,.102,.062,.037);
+      brace(core, rescueOrange,[s*.38,.7,1.48],[s*.93,1.06,.94],.12,.08);
+    }
+    cover(helmet, rescueBlue,0,.16,.55,.36,.17,.09);
+  }
   weld(helmet);
   cover(core, joint, 0, -0.19, 0, 1.46, 0.65, 1.35);
   for (let n = 0; n < 3; n++) cover(core, iron, 0, -0.369 + n * 0.155, 0.718, 0.94 + n * 0.131, 0.119, 0.27);
@@ -883,19 +894,21 @@ function mech(heavy) {
         [0.164, 1.075, 1.883],
         [0.6, 0.75, 1.08, -0.24],
       ]);
-      shell(pod, bone, 0, 0, 0, [
+      shell(pod, rescueBlue, 0, 0, 0, [
         [-0.331, 1.231, 1.996],
         [0.136, 1.244, 2.022],
         [0.548, 0.85, 1.654, -0.128, -s * 0.11],
         [0.735, 0.62, 1.01, -0.245, -s * 0.163],
       ]);
+      for(let j=0;j<3;j++)
+        cover(pod, j===2 ? rescueOrange : bone, s*(.36-j*.15),.18,1.003,.092,.26,.046).rotation.z=-s*.34;
       port(pod, s * 0.02, -0.063, 1.012, 0.53, 0.267, 5);
       studs(pod, 0, -0.06, 1.057, 0.69, 0.369);
       brace(pod, safety, [s * 0.42, 0.147, 0.962], [s * 0.02, 0.553, 0.714], 0.131, 0.063);
       for (let i = 0; i < 3; i++) box(pod, iron, s * 0.599, -0.008, -0.65 + i * 0.165, 0.076, 0.169, 0.092);
       let hatch = group(pod, s * 0.35, 0.49, -0.1);
       hatch.rotation.z = -s * 0.64;
-      cover(hatch, bone, 0, 0, 0, 0.218, 0.226, 1.37);
+      cover(hatch, rescueOrange, 0, 0, 0, 0.218, 0.226, 1.37);
       plateEdge(pod, iron, 0, -0.39, 0.229, 0.695, 0.244, 1.21);
       tags(pod, s * 0.348, -0.081, 1.02, 0.132, "V");
       hub(pod, s * 0.506, -0.292, -0.28, s, 0.213);
@@ -1054,7 +1067,7 @@ function mech(heavy) {
       for (let j of [-1, 1]) {
         let x = 0.274 * j;
         brace(upper, bone, [x, -0.384, 0.235], [x, -1.226, 0.164], 0.071, 0.067);
-        brace(upper, chrome, [x, -0.561, 0.245], [x, -0.823, -0.07], 0.045);
+        brace(upper, chromeMetal, [x, -0.561, 0.245], [x, -0.823, -0.07], 0.045);
         brace(upper, bone, [x, -0.62, -0.201], [x, -0.89, 0.162], 0.066);
         ram(lower, [x, -0.896, 0.114], [x, -0.156, 0.18], 0.065);
         ram(upper, [x * 1.15, -0.263, -0.185], [x * 1.15, -1.341, 0.035], 0.058);
@@ -1166,7 +1179,7 @@ function mech(heavy) {
     body,
     limbs,
     shoulders,
-    bad: heavy,
+    helmet, heart, bad: heavy,
     shield,
     hit: 0,
     phase: 0,
